@@ -4,35 +4,41 @@
 @tailwind utilities;
 
 @layer base {
-  /* Smooth scrolling for the whole page */
   html {
     scroll-behavior: smooth;
   }
 
-  /* Body font: Noto Sans KR */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
   body {
-    @apply font-sans antialiased text-slate-800 bg-white;
-  }
-
-  /* Offset all anchor targets by the sticky header height (70px) */
-  section[id] {
-    scroll-margin-top: 72px;
-  }
-
-  /* Prevent awkward Korean word breaks on headings */
-  h1, h2, h3 {
+    @apply font-sans antialiased text-ink bg-paper;
     word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  /* Offset anchor targets by the sticky header height */
+  [id] {
+    scroll-margin-top: 80px;
+  }
+
+  :focus-visible {
+    outline: 2px solid #101214;
+    outline-offset: 3px;
+  }
+
+  .on-dark :focus-visible {
+    outline-color: #F59E0B;
   }
 }
 
-@layer utilities {
-  /* Utility for wide logo tracking */
-  .tracking-logo {
-    letter-spacing: 0.22em;
+@layer components {
+  /* 제목 안 핵심 단어 형광 강조 */
+  .hl {
+    background: linear-gradient(transparent 60%, rgba(245, 158, 11, 0.5) 60%);
+    padding: 0 0.08em;
   }
-}
-
-@keyframes marquee {
-  0%   { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
 }
