@@ -42,3 +42,13 @@
     padding: 0 0.08em;
   }
 }
+
+/* 컨설팅 기업 로고 — 오른쪽에서 왼쪽으로 끊김 없이 흐른다 */
+@keyframes marquee-left {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.marquee-left { animation: marquee-left 32s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-left { animation: none; }
+}

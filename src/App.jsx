@@ -176,6 +176,15 @@ const LECTURES = [
   },
 ]
 
+// 컨설팅한 기업 — 로고 파일이 있는 곳은 로고로, 없는 곳은 회사명으로 표시
+const CLIENTS = [
+  { name: '이지듀',     logo: 'easydew.png',  w: 152, h: 43, cls: 'h-[22px]' },
+  { name: '알레르망',   logo: 'allerman.svg', w: 631, h: 72, cls: 'h-[10px]' },
+  { name: '웰크론',     logo: 'welcron.svg',  w: 130, h: 36, cls: 'h-[24px]' },
+  { name: '한남하이텍' },
+  { name: '동현정공' },
+]
+
 const SERVICES_LIST = [
   { title: '아마존 운영대행',     desc: '제품 등록, 광고 운영, 리뷰 · 재고 관리까지 판매 운영을 대행합니다.' },
   { title: '글로벌 콘텐츠 기획',  desc: '해외 고객의 구매 언어로 상세페이지와 브랜드 콘텐츠를 기획 · 제작합니다.' },
@@ -715,6 +724,235 @@ function Pricing({ onPick }) {
 }
 
 /* ─────────────────────────────────────────────────────────────
+   QUICK APPLY — 가격 바로 아래 간편 신청 (연락처만, 같은 Formspree로 전송)
+   ───────────────────────────────────────────────────────────── */
+const EMPTY_QUICK = { org: '', name: '', phone: '' }
+
+const QUICK_FIELDS = [
+  { name: 'org',   label: '회사명',   type: 'text', placeholder: '회사명',        autoComplete: 'organization' },
+  { name: 'name',  label: '담당자명', type: 'text', placeholder: '홍길동',        autoComplete: 'name' },
+  { name: 'phone', label: '연락처',   type: 'tel',  placeholder: '010-0000-0000', autoComplete: 'tel' },
+]
+
+function QuickApply() {
+  const [form, setForm]               = useState(EMPTY_QUICK)
+  const [errors, setErrors]           = useState({})
+  const [status, setStatus]           = useState('idle')
+  const [serverError, setServerError] = useState('')
+  const fieldRefs = useRef({})
+
+  const handleChange = (e) => {
+    const { name, value } = e.target
+    setForm((prev) => ({ ...prev, [name]: value }))
+    setErrors((prev) => prev[name] ? { ...prev, [name]: '' } : prev)
+    setStatus((s) => s === 'error' ? 'idle' : s)
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    // 상세 양식과 같은 규칙으로 회사명·담당자명·연락처만 확인한다
+    const all = validateForm({ ...EMPTY_FORM, ...form })
+    const found = QUICK_FIELDS.filter(({ name }) => all[name])
+    if (found.length > 0) {
+      setErrors(Object.fromEntries(found.map(({ name }) => [name, all[name]])))
+      fieldRefs.current[found[0].name]?.focus()
+      return
+    }
+    setStatus('submitting')
+    setServerError('')
+    try {
+      const res = await fetch(FORMSPREE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          _subject: `[셀케이드 문의] ${form.org.trim()}`,
+          _gotcha:  '',
+          회사명:    form.org.trim(),
+          담당자명:  form.name.trim(),
+          연락처:    form.phone.trim(),
+          문의종류:  DIAGNOSIS,
+          문의내용:  '가격 안내 아래 간편 신청입니다. 연락처만 남기셨습니다.',
+        }),
+      })
+      if (res.ok) {
+        setStatus('success')
+        setForm(EMPTY_QUICK)
+        setErrors({})
+      } else {
+        const data = await res.json().catch(() => ({}))
+        const msg  = data?.errors?.map((err) => err.message).join(' ') || ''
+        setServerError(msg || '알 수 없는 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
+        setStatus('error')
+      }
+    } catch {
+      setServerError('네트워크 오류가 발생했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.')
+      setStatus('error')
+    }
+  }
+
+  const isSubmitting = status === 'submitting'
+
+  return (
+    <section id="quick-apply" aria-labelledby="quick-title" className="border-b border-line">
+      <div className={`${WRAP} py-12 sm:py-16`}>
+        <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:items-center">
+          <div>
+            <Eyebrow>간편 신청</Eyebrow>
+            <h2 id="quick-title" className="mt-4 text-[24px] font-semibold leading-[1.3] tracking-[-0.02em] sm:text-[28px]">
+              연락처만 남기셔도 됩니다
+            </h2>
+            <p className="mt-4 text-[15px] leading-[1.8] text-mute">
+              1~2 영업일 이내에 대표가 직접 연락드려, 진단에 필요한 자료를 안내해 드립니다.
+            </p>
+          </div>
+
+          {status === 'success' ? (
+            <div role="status" aria-live="polite" className="rounded-xl border border-ink bg-white p-6 sm:p-8">
+              <h3 className="text-[20px] font-semibold">진단 신청이 접수되었습니다</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-mute">
+                보내 주셔서 감사합니다. 확인 후 1~2 영업일 이내에 연락드리겠습니다.
+              </p>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              data-cta
+              aria-label="무료 온라인 진단 간편 신청 양식"
+              className="rounded-xl border border-line bg-white p-5 shadow-[0_1px_2px_rgba(16,18,20,0.05)] sm:p-8"
+            >
+              <div className="grid gap-5 sm:grid-cols-3">
+                {QUICK_FIELDS.map((f) => (
+                  <FormField
+                    key={f.name} {...f} idPrefix="quick" required
+                    value={form[f.name]} onChange={handleChange} error={errors[f.name]}
+                    inputRef={(el) => { fieldRefs.current[f.name] = el }}
+                  />
+                ))}
+              </div>
+
+              <div role="alert" aria-live="assertive" aria-atomic="true" className="empty:hidden">
+                {status === 'error' && serverError && (
+                  <div className="mt-5 flex items-start gap-3 rounded-lg border border-[#F1A9A0] bg-[#FEF3F2] px-4 py-3">
+                    <span aria-hidden="true" className="mt-px text-sm font-semibold text-[#B42318]">!</span>
+                    <p className="text-[14px] leading-relaxed text-[#912018]">{serverError}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] leading-relaxed text-mute">
+                  진단은 무료이며, 진단만 받으셔도 됩니다.{' '}
+                  <a href="#contact" className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink">
+                    제품 링크까지 함께 보내기
+                  </a>
+                </p>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  aria-disabled={isSubmitting}
+                  className="flex-shrink-0 rounded-lg bg-brand px-6 py-3 text-[16px] font-semibold text-ink transition-colors duration-200 hover:bg-[#E08E06] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting ? '전송 중...' : CTA_LABEL}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ─────────────────────────────────────────────────────────────
+   GOVERNMENT — 지자체 · 지원기관용 안내 (별도 화면, #/government)
+   ───────────────────────────────────────────────────────────── */
+const GOV_HASH = '#/government'
+
+function Government({ onPick }) {
+  const inquiry = (
+    <a
+      href="#contact"
+      onClick={() => onPick('지자체·기관 협업')}
+      className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-6 py-3 text-[16px] font-semibold text-ink transition-colors duration-200 hover:bg-[#E08E06]"
+    >
+      지자체 · 기관 협업 문의하기
+      <span aria-hidden="true">→</span>
+    </a>
+  )
+  return (
+    <>
+      <section aria-labelledby="gov-title" className="border-b border-line">
+        <div className={`${WRAP} py-16 sm:py-24`}>
+          <div className="max-w-3xl">
+            <Eyebrow>지자체 · 지원기관 담당자께</Eyebrow>
+            <h1 id="gov-title" className="mt-4 text-[30px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[44px]">
+              지자체 연계 아마존 12주 프로그램
+            </h1>
+            <p className="mt-5 text-[16px] leading-[1.8] text-mute sm:text-[18px]">
+              지역 기업의 아마존 진출을 지원하는 사업을 준비 중이시라면, 12주 프로그램을 지자체 연계 과정으로 함께 운영할 수 있습니다.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+              {inquiry}
+              <a href="#amazon-12-week" className="py-2 text-[15px] font-medium underline decoration-line decoration-2 underline-offset-[6px] hover:decoration-ink">
+                기업용 프로그램 안내 보기
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="gov-program-title" className="border-b border-line bg-white">
+        <div className={`${WRAP} py-16 sm:py-24`}>
+          <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
+            <div>
+              <Eyebrow>12주 프로그램</Eyebrow>
+              <h2 id="gov-program-title" className="mt-4 text-[28px] font-semibold leading-[1.28] tracking-[-0.02em] sm:text-[36px]">
+                참여 기업이 12주 동안 하는 일
+              </h2>
+              <p className="mt-5 text-[16px] leading-[1.8] text-mute">
+                주 1회 온라인 또는 오프라인 교육을 통해, 입점 준비부터 운영까지 담당자가 직접 익히도록 진행합니다.
+              </p>
+            </div>
+            <ol className="border-t border-ink">
+              {PHASES.map(({ weeks, title, items, result }) => (
+                <li key={weeks} className="grid gap-x-8 gap-y-1 border-b border-line py-5 sm:grid-cols-[7.5rem_1fr]">
+                  <p className="text-[18px] font-semibold tabular-nums leading-snug">{weeks}</p>
+                  <div>
+                    <p className="text-[18px] font-semibold leading-snug">{title}</p>
+                    <p className="mt-2 text-[15px] leading-[1.7] text-mute">{items.join(' · ')}</p>
+                    <p className="mt-2 text-[15px] font-medium leading-[1.7]">{result}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <p className="mt-8 text-[14px] leading-[1.8] text-mute">
+            계정·브랜드 승인과 스토어 공개는 아마존 심사 일정에 따르며, 승인 여부와 매출은 보장해 드리지 않습니다.
+          </p>
+        </div>
+      </section>
+
+      <Lectures />
+
+      <section aria-label="지자체 · 기관 협업 문의" className="bg-white">
+        <div className={`${WRAP} flex flex-col gap-5 py-16 sm:flex-row sm:items-center sm:justify-between sm:py-20`}>
+          <p className="text-[16px] leading-[1.8] text-mute">
+            사업 일정과 대상 기업 규모를 알려 주시면 운영 방식을 함께 정리해 드립니다.
+            <span className="block">
+              <a href="mailto:shawn@selcade.com" className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink">shawn@selcade.com</a>
+              {' · '}
+              <a href="tel:01048402134" className="font-medium tabular-nums text-ink underline decoration-line underline-offset-4 hover:decoration-ink">010-4840-2134</a>
+            </span>
+          </p>
+          {inquiry}
+        </div>
+      </section>
+    </>
+  )
+}
+
+/* ─────────────────────────────────────────────────────────────
    LECTURES — 아마존 강의 · 멘토링 이력 (최신순)
    ───────────────────────────────────────────────────────────── */
 function Lectures() {
@@ -723,27 +961,74 @@ function Lectures() {
       <div className={`${WRAP} py-16 sm:py-24 lg:py-28`}>
         <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
           <div>
-            <Eyebrow>강의 이력</Eyebrow>
+            <Eyebrow>컨설팅 · 강의 이력</Eyebrow>
             <h2 id="lectures-title" className="mt-4 text-[28px] font-semibold leading-[1.28] tracking-[-0.02em] sm:text-[36px]">
-              아마존 강의 · 멘토링 이력
+              아마존 컨설팅 · 강의 이력
             </h2>
             <p className="mt-5 text-[16px] leading-[1.8] text-mute">
-              12주 동안의 주 1회 교육은, 기관과 대학에서 아마존 실무를 가르쳐 온 방식 그대로 진행합니다.
+              12주 동안의 주 1회 교육은, 기관과 대학에서 아마존 실무를 가르쳐 온 방식과 60곳 이상의 업체를 컨설팅해 온 경험으로 진행합니다.
+              탄탄한 기본기를 갖추고, 오래 유지할 수 있는 셀러 계정을 만듭니다.
             </p>
+
+            {/* 강의 현장 사진 — 수강생 얼굴은 흐리게 처리했고, 작은 해상도로 두고 확대 기능을 넣지 않는다 */}
+            <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-1" onContextMenu={(e) => e.preventDefault()}>
+              {[
+                ['lecture-2.jpg', '한국무역협회 무역아카데미 제8기 아마존활용 글로벌셀러 양성(기초) 교재 표지'],
+                ['lecture-1.jpg', '강의실에서 노트북으로 실습 중인 수강생들을 지도하는 모습'],
+              ].map(([file, alt]) => (
+                <img
+                  key={file}
+                  src={`${import.meta.env.BASE_URL}lectures/${file}`}
+                  alt={alt}
+                  width="720" height="396"
+                  loading="lazy" decoding="async" draggable={false}
+                  className="pointer-events-none w-full select-none rounded-lg border border-line"
+                />
+              ))}
+            </div>
           </div>
 
-          <ol className="border-t border-ink">
-            {LECTURES.map(({ when, org, course, desc }) => (
-              <li key={`${when}-${org}`} className="grid gap-x-8 gap-y-1 border-b border-line py-5 sm:grid-cols-[7.5rem_1fr]">
-                <p className="text-[14px] font-medium tabular-nums leading-[1.9] text-mute">{when}</p>
-                <div>
-                  <p className="text-[18px] font-semibold leading-snug">{org}</p>
-                  {course && <p className="mt-1 text-[15px] font-medium leading-snug text-ink">{course}</p>}
-                  <p className="mt-2 text-[15px] leading-[1.7] text-mute">{desc}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <div className="min-w-0">
+            <div className="flex items-baseline justify-between gap-4 border-t border-ink pt-5">
+              <h3 className="text-[18px] font-semibold">컨설팅한 기업</h3>
+              <p className="text-[14px] font-medium tabular-nums text-mute">60곳 이상</p>
+            </div>
+            {/* 같은 목록을 네 번 이어 붙여 절반만큼 이동시키면 이음매 없이 반복된다 */}
+            <div className="mt-5 overflow-hidden rounded-lg border border-line bg-paper [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
+              <ul className="marquee-left flex w-max items-center">
+                {[0, 1, 2, 3].flatMap((copy) =>
+                  CLIENTS.map(({ name, logo, w, h, cls }) => (
+                    <li key={`${copy}-${name}`} aria-hidden={copy > 0} className="flex h-16 w-[150px] flex-shrink-0 items-center justify-center px-4">
+                      {logo ? (
+                        <img
+                          src={`${import.meta.env.BASE_URL}clients/${logo}`}
+                          alt={copy === 0 ? name : ''} width={w} height={h}
+                          decoding="async" draggable={false}
+                          className={`${cls} w-auto select-none opacity-80 grayscale`}
+                        />
+                      ) : (
+                        <span className="text-[14px] font-semibold tracking-[-0.01em] text-ink/80">{name}</span>
+                      )}
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+
+            <h3 className="mt-12 border-t border-ink pt-5 text-[18px] font-semibold">강의 · 멘토링</h3>
+            <ol className="mt-2">
+              {LECTURES.map(({ when, org, course, desc }) => (
+                <li key={`${when}-${org}`} className="grid gap-x-8 gap-y-1 border-b border-line py-5 sm:grid-cols-[7.5rem_1fr]">
+                  <p className="text-[14px] font-medium tabular-nums leading-[1.9] text-mute">{when}</p>
+                  <div>
+                    <p className="text-[18px] font-semibold leading-snug">{org}</p>
+                    {course && <p className="mt-1 text-[15px] font-medium leading-snug text-ink">{course}</p>}
+                    <p className="mt-2 text-[15px] leading-[1.7] text-mute">{desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
     </section>
@@ -818,20 +1103,12 @@ function Company({ onPick }) {
               ))}
             </dl>
 
-            <div id="government" className="mt-8 rounded-xl border border-line bg-white p-6 shadow-[0_1px_2px_rgba(16,18,20,0.05)] sm:p-7">
-              <p className="text-[13px] font-semibold text-deep">지자체 · 지원기관 담당자께</p>
-              <h3 className="mt-2 text-[18px] font-semibold leading-snug">지자체 연계 프로그램 협업 요청도 받습니다</h3>
-              <p className="mt-2 text-[15px] leading-[1.75] text-mute">
-                지역 기업의 아마존 진출을 지원하는 사업을 준비 중이시라면, 12주 프로그램을 지자체 연계 과정으로 함께 운영할 수 있습니다.
-              </p>
-              <a
-                href="#contact"
-                onClick={() => onPick('지자체·기관 협업')}
-                className="mt-4 inline-block py-2 text-[15px] font-medium underline decoration-line decoration-2 underline-offset-[6px] hover:decoration-ink"
-              >
-                지자체 · 기관 협업 문의하기
+            <p className="mt-6 text-[15px] leading-[1.75] text-mute">
+              지자체 · 지원기관 담당자이신가요?{' '}
+              <a href={GOV_HASH} className="font-medium text-ink underline decoration-line decoration-2 underline-offset-[6px] hover:decoration-ink">
+                지자체 연계 프로그램 안내 보기
               </a>
-            </div>
+            </p>
           </div>
         </div>
       </div>
@@ -1160,9 +1437,9 @@ function FieldLabel({ fieldId, label, required }) {
   )
 }
 
-function FormField({ label, name, type, placeholder, value, onChange, onBlur, error, required, autoComplete, inputRef }) {
-  const fieldId = `field-${name}`
-  const errorId = `field-${name}-error`
+function FormField({ label, name, type, placeholder, value, onChange, onBlur, error, required, autoComplete, inputRef, idPrefix = 'field' }) {
+  const fieldId = `${idPrefix}-${name}`
+  const errorId = `${idPrefix}-${name}-error`
   return (
     <div>
       <FieldLabel fieldId={fieldId} label={label} required={required} />
@@ -1210,14 +1487,23 @@ export default function App() {
   const [preset, setPreset] = useState({ type: DIAGNOSIS })
   const pickInquiry = useCallback((type) => setPreset({ type }), [])
 
+  // 지자체 안내는 별도 화면(#/government)으로 보여 준다
+  const [isGov, setIsGov] = useState(() => window.location.hash === GOV_HASH)
+  useEffect(() => {
+    const onHash = () => setIsGov(window.location.hash === GOV_HASH)
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
   // 이메일 링크(#amazon-12-week 등)로 바로 들어온 경우 해당 위치를 보여 준다
   useEffect(() => {
+    if (isGov) { window.scrollTo(0, 0); return }
     const id = decodeURIComponent(window.location.hash.slice(1))
     if (!id) return
     const show = () => document.getElementById(id)?.scrollIntoView({ behavior: 'auto' })
     show()
     document.fonts?.ready.then(show) // 웹폰트 적용으로 높이가 바뀐 뒤 위치를 다시 맞춘다
-  }, [])
+  }, [isGov])
 
   return (
     <ErrorBoundary>
@@ -1228,25 +1514,38 @@ export default function App() {
         >
           본문 바로가기
         </a>
-        <p className="on-dark bg-ink px-5 py-2 text-center text-[13px] font-medium text-[#F5F5F4] sm:text-[14px]">
-          첫 2곳 한정가 월 150만 원
-          <span className="ml-2 text-[#C9CDD4]">· 이후 월 300만 원</span>
-          <a href="#pricing" className="ml-3 hidden underline underline-offset-4 hover:text-brand sm:inline">가격 비교 보기</a>
-        </p>
-        <Header onPick={pickInquiry} />
-        <main>
-          <Hero onPick={pickInquiry} />
-          <StatsBand />
-          <Proof />
-          <Program onPick={pickInquiry} />
-          <Pricing onPick={pickInquiry} />
-          <Lectures />
-          <Faq />
-          <Company onPick={pickInquiry} />
-          <Contact preset={preset} />
-        </main>
-        <Footer />
-        <StickyCTA onPick={pickInquiry} />
+        {isGov ? (
+          <>
+            <Header onPick={pickInquiry} />
+            <main>
+              <Government onPick={pickInquiry} />
+            </main>
+            <Footer />
+          </>
+        ) : (
+          <>
+            <p className="on-dark bg-ink px-5 py-2 text-center text-[13px] font-medium text-[#F5F5F4] sm:text-[14px]">
+              첫 2곳 한정가 월 150만 원
+              <span className="ml-2 text-[#C9CDD4]">· 이후 월 300만 원</span>
+              <a href="#pricing" className="ml-3 hidden underline underline-offset-4 hover:text-brand sm:inline">가격 비교 보기</a>
+            </p>
+            <Header onPick={pickInquiry} />
+            <main>
+              <Hero onPick={pickInquiry} />
+              <StatsBand />
+              <Proof />
+              <Program onPick={pickInquiry} />
+              <Pricing onPick={pickInquiry} />
+              <QuickApply />
+              <Lectures />
+              <Faq />
+              <Company onPick={pickInquiry} />
+              <Contact preset={preset} />
+            </main>
+            <Footer />
+            <StickyCTA onPick={pickInquiry} />
+          </>
+        )}
       </div>
     </ErrorBoundary>
   )
